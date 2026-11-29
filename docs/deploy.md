@@ -89,8 +89,43 @@ echo '15 3 * * * root /opt/trip-mapper/backup.sh >> /var/log/trip-mapper-backup.
 
 ## Deploying a new version
 
-`ssh root@<ip> /opt/trip-mapper/deploy.sh <commit sha>`, with a SHA CI has published from
-master. Rolling back is the same with an older SHA.
+Merging to master deploys automatically once the setup below is done: CI tests, publishes
+the image, then runs `deploy.sh` on the server with the merged commit. `deploy.sh` fails
+unless the new API answers `/readyz` (database and bucket reachable), and CI then checks
+`https://<DOMAIN>/readyz` from outside.
+
+By hand, or to roll back: `ssh root@<ip> /opt/trip-mapper/deploy.sh <commit sha>`, with a SHA
+CI has published from master. Rolling back is the same with an older SHA.
+
+### Deploying on merge (one-time setup)
+
+CI gets an SSH key that can do one thing: run `deploy-from-ci.sh`, which accepts only a commit
+SHA.
+
+1. On your Mac, make a key just for this (no passphrase: CI can't type one):
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C ci-deploy -f ~/.ssh/trip-mapper-ci
+   ```
+2. Copy `deploy/deploy-from-ci.sh` to `/opt/trip-mapper/` on the server, along with the
+   updated `deploy.sh`. On the server, add a line to `/root/.ssh/authorized_keys`, all on one
+   line, with the contents of `~/.ssh/trip-mapper-ci.pub` at the end:
+   ```
+   command="/opt/trip-mapper/deploy-from-ci.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 AAAA... ci-deploy
+   ```
+   Check it from the Mac. A shell must be refused:
+   ```bash
+   ssh -i ~/.ssh/trip-mapper-ci root@<ip> ls
+   ```
+   It should print "expected a full commit sha".
+3. In the GitHub repo, go to Settings → Secrets and variables → Actions:
+   - Secrets: `DEPLOY_SSH_KEY` holds the contents of `~/.ssh/trip-mapper-ci` (the private
+     key). `DEPLOY_KNOWN_HOSTS` holds the output of `ssh-keyscan -t ed25519 <ip>`, so CI talks
+     only to this server.
+   - Variables: `DEPLOY_HOST` (the IP) and `DEPLOY_DOMAIN` (e.g. `tripmapper-jw.duckdns.org`).
+
+   Until `DEPLOY_HOST` is set, the deploy job is skipped.
+4. Optional: Settings → Environments → `production` → Required reviewers, to approve each
+   deploy with a click instead of shipping on every merge.
 
 ## The demo, and sign-ups
 

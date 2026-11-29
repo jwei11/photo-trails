@@ -117,3 +117,34 @@ jobs:
           package-name: ${{ github.event.repository.name }}
           package-type: container
           min-versions-to-keep: 5
+
+  # Merging to master ships: the server runs the image just published. Only once the
+  # repository has the DEPLOY_HOST variable and the deploy secrets (docs/deploy.md,
+  # "Deploying on merge"). One deploy at a time; a newer merge waits for the running one.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.DEPLOY_HOST != ''
+    needs: [publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://${{ vars.DEPLOY_DOMAIN }}
+    steps:
+      # The key can only run deploy-from-ci.sh on the server (its authorized_keys entry
+      # forces that command), and the server's host key is pinned, so this connects to
+      # exactly that server and can do exactly one thing there.
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "root@${{ vars.DEPLOY_HOST }}" "${{ github.sha }}"
+      - name: The site answers
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "https://${{ vars.DEPLOY_DOMAIN }}/readyz"
