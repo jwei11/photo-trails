@@ -6,3 +6,10 @@ uploads/
 .ruff_cache/
 # Downloaded place data (python -m app.geodata load)
 data/
+# Terraform: providers, state and account-specific values stay local. The lock files
+# (.terraform.lock.hcl) are committed, so every run uses the same provider versions.
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+infra/backend.hcl

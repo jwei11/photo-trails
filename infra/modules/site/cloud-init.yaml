@@ -1,0 +1,15 @@
+#cloud-config
+# First boot of a new droplet: what docs/deploy.md step 3 did by hand. Docker comes from
+# Docker's own repository (Ubuntu's is older); the app arrives later, with deploy.sh.
+package_update: true
+package_upgrade: true
+packages:
+  - unattended-upgrades
+swap:
+  # The droplet has 1 GB; loading place data briefly needs more.
+  filename: /swapfile
+  size: 2G
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - mkdir -p /opt/trip-mapper
+  - touch /var/lib/cloud/instance/trip-mapper-ready

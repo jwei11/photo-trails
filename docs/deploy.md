@@ -3,7 +3,7 @@
 The app runs on one DigitalOcean droplet with Docker: Caddy (HTTPS) in front of the API,
 the worker, and Postgres, all from `deploy/compose.yaml`. Photos and database backups are
 in an S3 bucket. The address is a DuckDNS name. These are the notes from doing it by hand;
-pass B turns them into Terraform.
+pass B describes the same resources in Terraform: [terraform.md](terraform.md).
 
 ```
 browser ──HTTPS──▶ Caddy :443 ──▶ api ──▶ db (Postgres + PostGIS, volume)

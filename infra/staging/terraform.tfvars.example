@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (ignored by git) and fill in.
+domain       = "tripmapper-jw-staging.duckdns.org"
+bucket_name  = "trip-mapper-staging-xx"
+ssh_key_name = "macbook"
