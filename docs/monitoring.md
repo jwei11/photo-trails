@@ -87,6 +87,8 @@ WorkerBacklog watches the age of the oldest job, not the queue's length. An impo
 queues 300 jobs, which is normal and clears in a few minutes. A job waiting five minutes means
 users are waiting too.
 
+Failure drills, the load test and postmortems: [postmortems/](postmortems/README.md).
+
 ### Tuning log
 
 Record each time an alert fires: was it real, and what changed? An alert that fires when nothing
