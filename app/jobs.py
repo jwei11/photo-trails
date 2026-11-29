@@ -14,6 +14,7 @@ from datetime import timedelta
 
 from sqlalchemy import Connection, text
 
+from app import obs
 from app.db import engine
 
 LEASE = timedelta(minutes=5)  # far longer than any job takes; only matters after a crash
@@ -39,7 +40,13 @@ def enqueue(
 ) -> bool:
     """Queue a job, in the caller's transaction. With a dedupe_key, nothing is added if the
     same job is already waiting. Lower priorities run first (see app.limits.job_priority).
-    Returns whether a job was added."""
+    Returns whether a job was added.
+
+    The job carries the id of the request that queued it, so its logs line up with the
+    request's."""
+    payload = dict(payload or {})
+    if (rid := obs.request_id.get()) is not None:
+        payload.setdefault("request_id", rid)
     return bool(
         conn.execute(
             text(
@@ -50,7 +57,7 @@ def enqueue(
                 DO NOTHING
                 """
             ),
-            {"kind": kind, "payload": json.dumps(payload or {}), "key": dedupe_key, "delay": delay,
+            {"kind": kind, "payload": json.dumps(payload), "key": dedupe_key, "delay": delay,
              "priority": priority},
         ).rowcount
     )

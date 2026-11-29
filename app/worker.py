@@ -20,7 +20,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from app import cleanup, guests, imports, jobs, storage
+from app import cleanup, guests, imports, jobs, obs, storage
 from app.db import engine
 
 log = logging.getLogger(__name__)
@@ -53,6 +53,7 @@ def process_photo(payload: dict) -> None:
     # Anything else (storage or database unreachable...) propagates: the job is retried.
     if item_id:
         imports.record_outcome(item_id, *outcome)
+    obs.IMPORT_OUTCOMES.labels(outcome[0]).inc()
 
 
 def _original_for(payload: dict) -> str | None:
@@ -74,6 +75,7 @@ def _original_for(payload: dict) -> str | None:
 
 def gave_up_on_photo(payload: dict, error: str) -> None:
     storage.mark_failed(payload["photo_id"], error)
+    obs.IMPORT_OUTCOMES.labels("failed").inc()
     if payload.get("item_id"):
         imports.record_outcome(payload["item_id"], "failed", "processing", error, payload["photo_id"])
 
@@ -114,20 +116,38 @@ def run_one(worker_id: str) -> bool:
     job = jobs.claim(worker_id, list(HANDLERS))
     if job is None:
         return False
+    # Every line logged while running the job names it, and the request that queued it.
+    tokens = (obs.job_id.set(job.id), obs.request_id.set(job.payload.get("request_id")))
+    try:
+        _run(job, worker_id)
+    finally:
+        obs.job_id.reset(tokens[0])
+        obs.request_id.reset(tokens[1])
+    return True
+
+
+def _run(job: jobs.Job, worker_id: str) -> None:
     started = time.perf_counter()
+    fields = {"kind": job.kind, "attempt": job.attempts, "max_attempts": job.max_attempts}
     try:
         HANDLERS[job.kind](job.payload)
     except Exception as exc:
+        seconds = time.perf_counter() - started
         error = f"{type(exc).__name__}: {exc}"
         gave_up = jobs.fail(job, worker_id, error)
+        obs.JOB_SECONDS.labels(job.kind, "gave_up" if gave_up else "retry").observe(seconds)
         log.warning("job %s %s attempt %d/%d failed%s: %s", job.id, job.kind, job.attempts,
-                    job.max_attempts, ", giving up" if gave_up else ", will retry", error)
+                    job.max_attempts, ", giving up" if gave_up else ", will retry", error,
+                    extra={"fields": {**fields, "outcome": "gave_up" if gave_up else "retry",
+                                      "duration_ms": round(seconds * 1000, 1), "error": error[:500]}})
         if gave_up and job.kind in ON_GIVE_UP:
             ON_GIVE_UP[job.kind](job.payload, error)
-        return True
+        return
     jobs.succeed(job, worker_id)
-    log.info("job %s %s done in %d ms", job.id, job.kind, (time.perf_counter() - started) * 1000)
-    return True
+    seconds = time.perf_counter() - started
+    obs.JOB_SECONDS.labels(job.kind, "ok").observe(seconds)
+    log.info("job %s %s done in %d ms", job.id, job.kind, seconds * 1000,
+             extra={"fields": {**fields, "outcome": "ok", "duration_ms": round(seconds * 1000, 1)}})
 
 
 def drain(worker_id: str = "drain") -> int:
@@ -170,7 +190,8 @@ def run(threads: int, stop: threading.Event, heartbeat: Path | None = None) -> N
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(threadName)s %(message)s")
+    obs.setup_logging()
+    obs.start_metrics_server(with_queue=False)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()

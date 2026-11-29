@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 import uuid
 from urllib.parse import urlencode
 from datetime import datetime, timedelta
@@ -16,15 +17,20 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import auth, guests, imports, limits, objects, shares, storage, trip_store
-from app.config import APP_ORIGINS
+from sqlalchemy import text
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+from app import auth, config, guests, imports, limits, objects, obs, shares, storage, trip_store
+from app.config import APP_ORIGINS
+from app.db import engine
+
+obs.setup_logging()
+request_log = logging.getLogger("app.requests")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await run_in_threadpool(objects.setup_bucket)
+    obs.start_metrics_server(with_queue=True)
     yield
 
 
@@ -40,7 +46,29 @@ FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
 @app.get("/healthz")
 def healthz():
+    """Liveness: the process is up and serving. Docker restarts the container if this fails,
+    so it checks nothing else: restarting the API wouldn't fix a database that's down."""
     return {"status": "ok"}
+
+
+@app.get("/readyz")
+def readyz():
+    """Readiness: the API can do its job, because the database and the bucket answer. A
+    failure here means "don't send traffic, and alert", not "restart me"."""
+    checks = {}
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        checks["database"] = "ok"
+    except Exception as exc:  # noqa: BLE001 - any failure means not ready
+        checks["database"] = type(exc).__name__
+    try:
+        objects._internal().head_bucket(Bucket=config.S3_BUCKET)
+        checks["storage"] = "ok"
+    except Exception as exc:  # noqa: BLE001
+        checks["storage"] = type(exc).__name__
+    ready = all(v == "ok" for v in checks.values())
+    return JSONResponse({"status": "ok" if ready else "unavailable", "checks": checks}, status_code=200 if ready else 503)
 
 
 @app.middleware("http")
@@ -53,6 +81,41 @@ async def refuse_cross_site_changes(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin not in APP_ORIGINS:
         return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
     return await call_next(request)
+
+
+# Probes run every few seconds: counted in metrics, but not logged.
+UNLOGGED_PATHS = {"/healthz", "/readyz"}
+
+
+@app.middleware("http")
+async def observe_requests(request: Request, call_next):
+    """The outermost layer: gives each request an id (returned as X-Request-ID, and on
+    every log line and job it causes), then logs and counts it. Metrics are labelled by
+    route template (/api/trips/{trip_id}), never the raw path, so ids don't each become
+    a new time series."""
+    rid = obs.new_request_id(request.headers.get("x-request-id"))
+    token = obs.request_id.set(rid)
+    started = time.perf_counter()
+    status = 500  # if the app raises, the client gets a 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        seconds = time.perf_counter() - started
+        route = getattr(request.scope.get("route"), "path", None)
+        if route is None:
+            route = "unmatched" if request.url.path.startswith("/api/") else "frontend"
+        obs.REQUESTS.labels(request.method, route, str(status)).inc()
+        obs.REQUEST_SECONDS.labels(request.method, route).observe(seconds)
+        if request.url.path not in UNLOGGED_PATHS:
+            request_log.info(
+                "%s %s %d %.0fms", request.method, route, status, seconds * 1000,
+                extra={"fields": {"method": request.method, "route": route, "status": status,
+                                  "duration_ms": round(seconds * 1000, 1)}},
+            )
+        obs.request_id.reset(token)
 
 
 # Every API route takes the signed-in user, and passes their id down: each query is
