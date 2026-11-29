@@ -22,15 +22,26 @@ x-app-env: &app-env
   GUESTS_MAX: ${GUESTS_MAX:-50}
   SIGNUPS_MAX: ${SIGNUPS_MAX:-0}
 
+# Every container's logs: rotated, so they can't fill the disk (3 x 10 MB each), and
+# tagged with the compose service name, which is how the monitoring agent labels them.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+    labels: com.docker.compose.service
+
 x-app: &app
   image: ${APP_IMAGE:?set it in .env, e.g. ghcr.io/jwei11/photo-trails:<commit sha>}
   environment: *app-env
   restart: unless-stopped
+  logging: *logging
 
 services:
   caddy:
     image: caddy:2.10@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -49,6 +60,7 @@ services:
   db:
     image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -111,8 +123,36 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
 
+  # Sends metrics and logs to Grafana Cloud (docs/monitoring.md). Only started with
+  # COMPOSE_PROFILES=monitoring in .env, so the stack runs without an account.
+  alloy:
+    image: grafana/alloy:v1.22.0@sha256:9acc2529bc1edb7f5b2bd801dd8334ebc80c158e3a9e5526ecd7c9a273d43189
+    profiles: [monitoring]
+    restart: unless-stopped
+    logging: *logging
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      MONITORING_INSTANCE: ${DOMAIN}
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:-}
+      GRAFANA_CLOUD_PROMETHEUS_USER: ${GRAFANA_CLOUD_PROMETHEUS_USER:-}
+      GRAFANA_CLOUD_LOKI_URL: ${GRAFANA_CLOUD_LOKI_URL:-}
+      GRAFANA_CLOUD_LOKI_USER: ${GRAFANA_CLOUD_LOKI_USER:-}
+      GRAFANA_CLOUD_TOKEN: ${GRAFANA_CLOUD_TOKEN:-}
+    volumes:
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data  # how far it has read each log file
+      # Read-only views of the host, for disk, memory and CPU, and Docker's log files.
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+    mem_limit: 200m  # the droplet has 1 GB: an agent mustn't be what runs it out
+    depends_on:
+      api: {condition: service_healthy}
+
 volumes:
   pgdata:
   geodata:
   caddy-data:
   caddy-config:
+  alloy-data:

@@ -78,6 +78,8 @@ jobs:
         run: docker compose wait geodata
       - name: Smoke test
         run: python3 scripts/smoke_compose.py
+      - name: Production compose file and monitoring config
+        run: scripts/check_monitoring.sh
       - name: Logs, if anything failed
         if: failure()
         run: docker compose logs --tail 100

@@ -52,5 +52,6 @@ Open the printed link to sign in. Full development setup (hot reload, tests, S3,
 | [docs/performance.md](docs/performance.md) | Benchmarks for each milestone, before and after |
 | [docs/known-gaps.md](docs/known-gaps.md) | What's missing or wrong, stated plainly |
 | [docs/deploy.md](docs/deploy.md) | Production deploy runbook |
+| [docs/monitoring.md](docs/monitoring.md) | Logs, metrics, dashboard and alerts |
 | [docs/development.md](docs/development.md) | Local setup, tests, linting |
 | [docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md) | The milestone plan the project followed |

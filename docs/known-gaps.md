@@ -3,6 +3,7 @@
 - Backups are in the same bucket, written with the same credentials as the app. Someone who takes over the app could delete them too, and there's no copy outside this AWS account. A separate backup user that can only add objects, with versioning on the bucket, would fix both.
 - Production is one server: if the droplet is down, so is the site. Postgres on it means a restore loses up to a day of changes (nightly backups).
 - The server is administered as root over SSH (keys only). A deploy user with limited sudo would be better.
+- The monitoring agent mounts the host's filesystem read-only (for disk usage) and Docker's log files, so it can read `/opt/trip-mapper/.env`. It's Grafana's own image, pinned by digest, but a narrower mount (only the root filesystem's statfs, via a node exporter on the host) would expose less.
 - M10 isn't done until the stack has been started from a fresh clone on someone else's laptop. So far it has only run on my own Mac (arm64): the amd64 build, which is what an Intel laptop or a CI runner would make, hasn't been tried.
 - The image is 592 MB (154 MB compressed), mostly numpy, Pillow, pillow-heif, and boto3. Nothing has been done to trim it.
 - The first start needs internet access for the place data. Offline, `geodata` fails and photos have no place names until it's run again.
