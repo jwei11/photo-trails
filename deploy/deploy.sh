@@ -15,6 +15,14 @@ sed -i "s|^APP_IMAGE=.*|APP_IMAGE=$image|" .env
 # long-running services to report healthy.
 docker compose up -d
 docker compose up -d --wait api worker caddy
+# Healthy only means the processes are up. Ready means the API reaches the database and
+# the bucket: a wrong setting fails here, not later for users. (Rolling back is running
+# this again with the previous sha.)
+if ! docker compose exec -T api python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=5)"; then
+  echo "The API started but isn't ready (database or bucket unreachable): see docker compose logs api" >&2
+  docker compose ps
+  exit 1
+fi
 docker compose ps
 # Old images take disk; keep only what's in use.
 docker image prune -af --filter "until=168h" > /dev/null
