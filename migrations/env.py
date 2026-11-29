@@ -6,8 +6,11 @@ from sqlalchemy import create_engine, pool
 from app.config import DATABASE_URL
 
 config = context.config
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# Alembic's logging setup, for the `alembic` command. Code that runs migrations from inside
+# a process with its own logging (the tests) turns it off: fileConfig would otherwise
+# disable every existing logger and set the root level to WARNING.
+if config.config_file_name is not None and config.attributes.get("configure_logging", True):
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 
 def run_migrations_offline() -> None:

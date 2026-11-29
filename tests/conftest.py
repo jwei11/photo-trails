@@ -37,7 +37,9 @@ def migrated_db():
     from alembic import command
     from alembic.config import Config
 
-    command.upgrade(Config("alembic.ini"), "head")
+    cfg = Config("alembic.ini")
+    cfg.attributes["configure_logging"] = False  # keep the app's logging as it is
+    command.upgrade(cfg, "head")
 
 
 @pytest.fixture

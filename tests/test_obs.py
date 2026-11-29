@@ -21,10 +21,14 @@ def captured(logger_names=("",)):
     handler = logging.StreamHandler(stream)
     handler.setFormatter(obs.JsonFormatter())
     loggers = [logging.getLogger(n) for n in logger_names]
+    root = logging.getLogger()
+    level = root.level
+    root.setLevel(logging.INFO)  # as the app sets it, whatever other tests changed
     for lg in loggers:
         lg.addHandler(handler)
 
     def lines():
+        root.setLevel(level)
         for lg in loggers:
             lg.removeHandler(handler)
         return [json.loads(line) for line in stream.getvalue().splitlines()]
