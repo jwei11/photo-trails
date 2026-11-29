@@ -117,6 +117,10 @@ no review. While it's in Testing, only listed test users can sign in at all.
 
 ## Restoring a backup
 
+These commands work whichever bucket holds the backups (`BACKUP_BUCKET`, see
+[terraform.md](terraform.md)). A backup deleted or overwritten in the last 60 days can still be
+recovered as a previous version, from the backups bucket's Versions view in the S3 console.
+
 ```bash
 cd /opt/trip-mapper
 docker compose run --rm --no-deps -T api python -m app.backup list

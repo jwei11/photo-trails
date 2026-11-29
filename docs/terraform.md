@@ -75,6 +75,19 @@ terraform apply
 terraform plan    # now: "No changes."
 ```
 
+## Moving backups to their own bucket
+
+Applying prod creates the backups bucket (`<bucket>-backups`, versioned, kept 30 + 60 days)
+and the `trip-mapper-prod-backup` user, which can add and read backups but not delete them.
+To start using them:
+
+1. In the AWS console, create an access key for `trip-mapper-prod-backup`.
+2. In the server's `.env`, set `BACKUP_BUCKET`, `BACKUP_ACCESS_KEY` and `BACKUP_SECRET_KEY`.
+3. Run `./backup.sh`, then check that `docker compose run --rm --no-deps -T api python -m app.backup list`
+   lists the new backup from the new bucket.
+4. Optional: remove the old `backups/` objects from the photo bucket. The orphan sweep leaves
+   them alone, and nothing reads them any more.
+
 ## 3. Prove it: build staging from nothing, destroy it, build it again
 
 Staging is the same module with its own names: `trip-mapper-staging` everywhere, its own

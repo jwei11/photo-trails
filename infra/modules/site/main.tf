@@ -154,3 +154,74 @@ resource "aws_budgets_budget" "monthly" {
     subscriber_email_addresses = [var.budget_email]
   }
 }
+
+# ---- Database backups ---------------------------------------------------------------------
+#
+# Their own bucket, written by their own user, which can add and read backups but has no
+# delete permission of any kind. The app's credentials have no access at all. So whoever
+# takes over the app can't destroy the backups, and the backup user's key can't either:
+# overwriting a backup just makes the old one a previous version, which is kept.
+# Retention is the lifecycle rule's job, not the app's.
+
+resource "aws_s3_bucket" "backups" {
+  bucket        = var.backup_bucket_name
+  force_destroy = var.allow_destroying_data
+}
+
+resource "aws_s3_bucket_public_access_block" "backups" {
+  bucket                  = aws_s3_bucket.backups.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "backups" {
+  bucket = aws_s3_bucket.backups.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backups" {
+  bucket     = aws_s3_bucket.backups.id
+  depends_on = [aws_s3_bucket_versioning.backups]
+  rule {
+    id     = "retention"
+    status = "Enabled"
+    filter {}
+    # A nightly backup is current for 30 days, then kept 60 more as a previous version:
+    # three months back in all, and a deleted or overwritten backup can be recovered for
+    # 60 days. About 90 small dumps, so cents a month.
+    expiration {
+      days = 30
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 60
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 2
+    }
+  }
+}
+
+resource "aws_iam_user" "backup" {
+  name = var.backup_user_name
+}
+
+resource "aws_iam_user_policy" "backup" {
+  name = "${var.backup_user_name}-write-only"
+  user = aws_iam_user.backup.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      # List and read: restoring needs them, and the data is no secret from the app anyway.
+      { Effect = "Allow", Action = ["s3:ListBucket"], Resource = aws_s3_bucket.backups.arn },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:GetObject", "s3:AbortMultipartUpload"]
+        Resource = "${aws_s3_bucket.backups.arn}/*"
+      },
+    ]
+  })
+}

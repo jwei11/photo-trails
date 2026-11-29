@@ -1,6 +1,6 @@
 # Known gaps
 
-- Backups are in the same bucket, written with the same credentials as the app. Someone who takes over the app could delete them too, and there's no copy outside this AWS account. A separate backup user that can only add objects, with versioning on the bucket, would fix both.
+- Backups are in a separate bucket that the app's credentials can't touch, but in the same AWS account. Someone with the account's admin access could still delete them. A copy in a second account or provider, or S3 Object Lock, would cover that.
 - Production is one server: if the droplet is down, so is the site. Postgres on it means a restore loses up to a day of changes (nightly backups).
 - The server is administered as root over SSH (keys only). A deploy user with limited sudo would be better.
 - M10 isn't done until the stack has been started from a fresh clone on someone else's laptop. So far it has only run on my own Mac (arm64): the amd64 build, which is what an Intel laptop or a CI runner would make, hasn't been tried.

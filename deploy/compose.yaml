@@ -13,6 +13,11 @@ x-app-env: &app-env
   S3_BUCKET: ${S3_BUCKET:?set it in .env}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set it in .env}
   S3_SECRET_KEY: ${S3_SECRET_KEY:?set it in .env}
+  # The backups' own bucket and write-only user (docs/terraform.md). Empty: the photo
+  # bucket's backups/ prefix, with the app's keys.
+  BACKUP_BUCKET: ${BACKUP_BUCKET:-}
+  BACKUP_ACCESS_KEY: ${BACKUP_ACCESS_KEY:-}
+  BACKUP_SECRET_KEY: ${BACKUP_SECRET_KEY:-}
   # The site's own address: allowed origin for changes, sign-in links, and Google's redirect.
   APP_ORIGINS: https://${DOMAIN:?set it in .env}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

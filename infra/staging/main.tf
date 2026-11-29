@@ -10,6 +10,8 @@ module "site" {
   firewall_name         = "trip-mapper-staging"
   bucket_name           = var.bucket_name
   iam_user_name         = "trip-mapper-staging"
+  backup_bucket_name    = "${var.bucket_name}-backups"
+  backup_user_name      = "trip-mapper-staging-backup"
   ssh_key_name          = var.ssh_key_name
   allow_destroying_data = true # nothing in staging is worth keeping
 }

@@ -57,3 +57,13 @@ variable "budget_usd" {
   type    = string
   default = "5"
 }
+
+variable "backup_bucket_name" {
+  description = "The database backups' own bucket."
+  type        = string
+}
+
+variable "backup_user_name" {
+  description = "The AWS user that writes backups: add and read only, no delete."
+  type        = string
+}

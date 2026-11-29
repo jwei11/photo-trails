@@ -9,9 +9,12 @@ module "site" {
   firewall_name = "trip-mapper"
   bucket_name   = var.bucket_name
   iam_user_name = "trip-mapper-prod"
-  do_region     = var.do_region
-  ssh_key_name  = var.ssh_key_name
-  budget_email  = var.budget_email
+  # New with Terraform: created, not imported (docs/terraform.md, "Moving backups").
+  backup_bucket_name = "${var.bucket_name}-backups"
+  backup_user_name   = "trip-mapper-prod-backup"
+  do_region          = var.do_region
+  ssh_key_name       = var.ssh_key_name
+  budget_email       = var.budget_email
 }
 
 variable "domain" {

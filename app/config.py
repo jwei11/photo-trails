@@ -20,6 +20,14 @@ S3_SECRET_KEY = os.environ["S3_SECRET_KEY"]
 S3_BUCKET = os.environ.get("S3_BUCKET", "photos")
 # Must be the bucket's region on S3: presigned URLs are signed for it.
 S3_REGION = os.environ.get("S3_REGION", "us-east-1")
+
+# Database backups (app/backup.py). In production: their own bucket, with versioning and a
+# lifecycle rule, written with an AWS user that can add and read backups but never delete
+# them, so whoever takes over the app (and its credentials) can't destroy the backups too.
+# Unset (development, tests): the photo bucket's backups/ prefix, with the app's credentials.
+BACKUP_BUCKET = os.environ.get("BACKUP_BUCKET") or None
+BACKUP_ACCESS_KEY = os.environ.get("BACKUP_ACCESS_KEY") or None
+BACKUP_SECRET_KEY = os.environ.get("BACKUP_SECRET_KEY") or None
 # Whether the app creates the bucket and sets its CORS rule at startup. Yes for a store we
 # run ourselves (SeaweedFS); no for S3, where the bucket is set up outside the app and the
 # app's credentials aren't allowed to change it.
