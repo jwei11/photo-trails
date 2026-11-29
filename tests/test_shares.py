@@ -58,6 +58,13 @@ def test_a_share_link_is_random_and_works_without_an_account(client, lisbon_trip
     assert res.json()["photo_count"] == 3
 
 
+def test_a_shared_trip_never_shows_the_owners_notes(client, lisbon_trip):
+    trip_id, _ = lisbon_trip
+    client.put(f"/api/trips/{trip_id}/notes", json={"notes": "staying at Rua Augusta 12"})
+    view = public(client, share(client, trip_id)["token"]).json()
+    assert "notes" not in view and "Rua Augusta" not in str(view)
+
+
 def test_city_precision_shows_the_city_not_the_neighbourhood_or_the_spot(client, lisbon_trip):
     trip_id, _ = lisbon_trip
     res = public(client, share(client, trip_id)["token"])

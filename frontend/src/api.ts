@@ -36,6 +36,7 @@ export type Day = { date: string; photos: Photo[] }
 export type Trip = {
   id: string
   name: string | null
+  notes: string | null // the owner's own; never on a share link
   is_locked: boolean
   start: string | null
   end: string | null
@@ -102,6 +103,8 @@ export function send<T = unknown>(method: string, path: string, body?: unknown) 
 export const tripEdits = {
   // null goes back to showing the trip's dates.
   rename: (tripId: string, name: string | null) => send('PATCH', `/trips/${tripId}`, { name }),
+  // null clears them.
+  setNotes: (tripId: string, notes: string | null) => send('PUT', `/trips/${tripId}/notes`, { notes }),
   merge: (tripId: string, otherIds: string[]) => send('POST', `/trips/${tripId}/merge`, { trip_ids: otherIds }),
   // Photos taken at or after `at` (an instant, e.g. a photo's shot_at) become a new trip.
   split: (tripId: string, at: string) => send('POST', `/trips/${tripId}/split`, { at }),

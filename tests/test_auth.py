@@ -83,6 +83,7 @@ def test_user_b_cannot_change_user_a_things(client, a_data, other_client):
 
     attempts = [
         ("PATCH", f"/api/trips/{trip_id}", {"name": "mine now"}),
+        ("PUT", f"/api/trips/{trip_id}/notes", {"notes": "mine now"}),
         ("POST", f"/api/trips/{trip_id}/split", {"at": "2025-07-01T10:30:00Z"}),
         ("DELETE", f"/api/trips/{trip_id}", None),
         # Merging A's trip into B's own trip, and moving photos across, in both directions.
@@ -102,7 +103,7 @@ def test_user_b_cannot_change_user_a_things(client, a_data, other_client):
 
     # A's things are exactly as they were.
     trip = client.get(f"/api/trips/{trip_id}").json()
-    assert trip["name"] is None and trip["photo_count"] == 3
+    assert trip["name"] is None and trip["notes"] is None and trip["photo_count"] == 3
     assert client.get(f"/api/photos/{a_photo}/metadata").json()["trip_id"] == trip_id
     assert len(client.get("/api/homes").json()) == 1
     assert len(client.get("/api/camera-offsets").json()) == 1

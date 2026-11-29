@@ -5,6 +5,7 @@ import { api, photoUrl, type Timeline } from '../api.ts'
 import { countryDays, listNames, plural, tripDates, tripTitle } from '../format.ts'
 import { distanceKm, duration, elevation, markers as locatedPhotos, photoMarker, route, tripPhotos } from './route.ts'
 import SharePanel from './SharePanel.tsx'
+import TripNotes from './TripNotes.tsx'
 import styles from './TripMapPage.module.css'
 
 // Leaflet is only needed on this page: loading it separately keeps the timeline fast.
@@ -89,6 +90,7 @@ function TripView({ trip }: { trip: Timeline['trips'][number] }) {
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
         ))}
       </dl>
+      <TripNotes tripId={trip.id} notes={trip.notes} />
 
       {markers.length === 0 ? (
         <p className={styles.muted}>None of this trip's photos have a location, so there's nothing to map.</p>
