@@ -52,3 +52,39 @@ def test_the_orphan_sweep_leaves_backups_alone(client):
     result = cleanup.sweep(EVERYTHING_IS_OLD)
     assert result["unreferenced_objects"] == 1
     assert [b["key"] for b in backup.list_backups()] == [key]
+
+
+@pytest.fixture
+def backup_bucket(client, monkeypatch):
+    """Backups in a bucket of their own, as in production."""
+    from app import config
+
+    name = "photos-test-backups"
+    s3 = objects._internal()
+    try:
+        s3.create_bucket(Bucket=name)
+    except s3.exceptions.ClientError:
+        pass  # left from an earlier run
+    for o in s3.list_objects_v2(Bucket=name).get("Contents", []):
+        s3.delete_object(Bucket=name, Key=o["Key"])
+    monkeypatch.setattr(config, "BACKUP_BUCKET", name)
+    return name
+
+
+def test_with_a_backup_bucket_dumps_go_there_and_not_to_the_photo_bucket(backup_bucket):
+    key = backup.upload(stream(DUMP))
+    s3 = objects._internal()
+    assert [o["Key"] for o in s3.list_objects_v2(Bucket=backup_bucket)["Contents"]] == [key]
+    assert not any(k.startswith("backups/") for k, _ in objects.list_keys())
+    assert [b["key"] for b in backup.list_backups()] == [key]
+    out = io.BytesIO()
+    backup.download(key, out)
+    assert out.getvalue() == DUMP
+
+
+def test_with_a_backup_bucket_prune_deletes_nothing(backup_bucket):
+    # The backup user can't delete; the bucket's lifecycle rule expires old backups.
+    backup.upload(stream(DUMP), now=datetime(2020, 1, 1, tzinfo=timezone.utc))
+    later = datetime.now(timezone.utc) + timedelta(days=365)
+    assert backup.prune(now=later) == []
+    assert len(backup.list_backups()) == 1

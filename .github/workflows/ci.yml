@@ -61,6 +61,24 @@ jobs:
       - name: Test
         run: npm test
 
+  # The Terraform is formatted and valid. No credentials: nothing is planned or applied here.
+  infra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.2"
+      - name: Format
+        run: terraform -chdir=infra fmt -check -recursive
+      - name: Validate
+        run: |
+          for dir in bootstrap prod staging; do
+            terraform -chdir=infra/$dir init -backend=false -input=false
+            terraform -chdir=infra/$dir validate
+          done
+
   # M10's check, on every change: a fresh stack starts and works end to end.
   image:
     runs-on: ubuntu-24.04

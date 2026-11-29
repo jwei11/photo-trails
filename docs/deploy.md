@@ -3,7 +3,7 @@
 The app runs on one DigitalOcean droplet with Docker: Caddy (HTTPS) in front of the API,
 the worker, and Postgres, all from `deploy/compose.yaml`. Photos and database backups are
 in an S3 bucket. The address is a DuckDNS name. These are the notes from doing it by hand;
-pass B turns them into Terraform.
+pass B describes the same resources in Terraform: [terraform.md](terraform.md).
 
 ```
 browser ──HTTPS──▶ Caddy :443 ──▶ api ──▶ db (Postgres + PostGIS, volume)
@@ -116,6 +116,10 @@ and in the Google Cloud console move the OAuth app from Testing to **In producti
 no review. While it's in Testing, only listed test users can sign in at all.
 
 ## Restoring a backup
+
+These commands work whichever bucket holds the backups (`BACKUP_BUCKET`, see
+[terraform.md](terraform.md)). A backup deleted or overwritten in the last 60 days can still be
+recovered as a previous version, from the backups bucket's Versions view in the S3 console.
 
 ```bash
 cd /opt/trip-mapper

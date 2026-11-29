@@ -1,6 +1,6 @@
 # Known gaps
 
-- Backups are in the same bucket, written with the same credentials as the app. Someone who takes over the app could delete them too, and there's no copy outside this AWS account. A separate backup user that can only add objects, with versioning on the bucket, would fix both.
+- Backups are in a separate bucket that the app's credentials can't touch, but in the same AWS account. Someone with the account's admin access could still delete them. A copy in a second account or provider, or S3 Object Lock, would cover that.
 - Production is one server: if the droplet is down, so is the site. Postgres on it means a restore loses up to a day of changes (nightly backups).
 - The server is administered as root over SSH (keys only). A deploy user with limited sudo would be better.
 - M10 isn't done until the stack has been started from a fresh clone on someone else's laptop. So far it has only run on my own Mac (arm64): the amd64 build, which is what an Intel laptop or a CI runner would make, hasn't been tried.
@@ -22,7 +22,7 @@
 - Uploads are limited to `image/*` (except SVG, which can contain script) and `application/octet-stream`, because the stored type is served back to browsers. Photos uploaded before this rule keep whatever type they were given.
 - The browser reads each file fully into memory to hash it (Web Crypto has no streaming hash). Fine for photos, but a 200 MB file briefly costs 200 MB of browser memory. Hashing also needs a secure context (HTTPS or localhost).
 - Import items that are never uploaded stay `uploading` forever (their pending photo is swept after an hour). The import history shows them as "not uploaded", and they can be resumed by picking the files again.
-- SeaweedFS allows cross-origin requests from any site by default, while real S3 denies them unless the bucket's CORS rule allows the origin. The app sets an explicit rule on SeaweedFS too, but the permissive default means offline development and tests can't catch a mistake in it. The S3 bucket's rule is set by hand in the console until M12 moves it to Terraform, so it can drift from `APP_ORIGINS`.
+- SeaweedFS allows cross-origin requests from any site by default, while real S3 denies them unless the bucket's CORS rule allows the origin. The app sets an explicit rule on SeaweedFS too, but the permissive default means offline development and tests can't catch a mistake in it. The S3 bucket's rule is in Terraform (`infra/modules/site`), built from the same domain as `APP_ORIGINS` but not from the same variable, so the two are kept in step by hand.
 - RAW files and video aren't decoded: they're stored, with no metadata or previews.
 - A wall-clock time in the repeated hour when clocks fall back is ambiguous. We take the first occurrence. Only a recorded offset or GPS time can disambiguate it.
 - Some cameras write a stale GPS timestamp (from the last fix, not the shot), so `gps` is trusted below the recorded offset.

@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. None of these are secrets, but
+# they're specific to one account. Credentials come from the environment instead.
+bucket_name     = "trip-mapper-prod-xx"
+do_region       = "nyc3"
+ssh_key_name    = "macbook"
+droplet_id      = "123456789"
+firewall_id     = "00000000-0000-0000-0000-000000000000"
+iam_policy_name = "trip-mapper-prod-bucket"
+budget_email    = ""

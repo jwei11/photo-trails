@@ -1,0 +1,2 @@
+# Copy to backend.hcl (ignored by git): the bucket infra/bootstrap made.
+bucket = "trip-mapper-tfstate-xx"
