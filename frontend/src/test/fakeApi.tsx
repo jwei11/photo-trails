@@ -87,6 +87,7 @@ export function trip(id: string, photos: Photo[], overrides: Partial<TimelineTri
   return {
     id,
     name: null,
+    notes: null,
     is_locked: false,
     start: photos[0].shot_at,
     end: photos.at(-1)!.shot_at,

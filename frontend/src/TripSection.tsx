@@ -26,7 +26,8 @@ export default function TripSection({ trip, next }: Props) {
   ].filter(Boolean).join(' · ')
 
   function notATrip() {
-    if (confirm("Take all these photos out of trips? They won't be regrouped automatically.")) {
+    const lost = trip.notes ? ' Its notes will be deleted.' : ''
+    if (confirm(`Take all these photos out of trips? They won't be regrouped automatically.${lost}`)) {
       edit.mutate(() => tripEdits.dissolve(trip.id))
     }
   }

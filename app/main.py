@@ -344,6 +344,11 @@ class TripRename(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
 
 
+class TripNotes(BaseModel):
+    # Blank clears the notes.
+    notes: str | None = Field(default=None, max_length=10000)
+
+
 class TripMerge(BaseModel):
     trip_ids: list[uuid.UUID] = Field(min_length=1)
 
@@ -391,6 +396,12 @@ def get_trip(trip_id: uuid.UUID, user: CurrentUser):
 @api.patch("/trips/{trip_id}")
 def rename_trip(trip_id: uuid.UUID, body: TripRename, user: CurrentUser):
     return _trip_errors(trip_store.rename_trip, user.id, str(trip_id), body.name)
+
+
+@api.put("/trips/{trip_id}/notes")
+def set_trip_notes(trip_id: uuid.UUID, body: TripNotes, user: CurrentUser):
+    notes = body.notes.strip() if body.notes else None
+    return _trip_errors(trip_store.set_notes, user.id, str(trip_id), notes or None)
 
 
 @api.post("/trips/{trip_id}/merge")

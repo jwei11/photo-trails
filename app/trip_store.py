@@ -34,7 +34,7 @@ def _trips_with_stats(conn: Connection, user_id: str, only: str | None = None) -
     rows = conn.execute(
         text(
             """
-            SELECT t.id, t.name, t.is_locked, p.id AS photo_id, p.shot_at, p.lat, p.lon,
+            SELECT t.id, t.name, t.notes, t.is_locked, p.id AS photo_id, p.shot_at, p.lat, p.lon,
                    p.local_offset_min, p.place_id, pl.name AS place_name, p.country_code,
                    (SELECT name FROM countries WHERE iso_a2 = p.country_code LIMIT 1)
                        AS country_name
@@ -48,7 +48,7 @@ def _trips_with_stats(conn: Connection, user_id: str, only: str | None = None) -
     by_trip: dict[str, dict] = {}
     for r in rows:
         trip = by_trip.setdefault(
-            str(r.id), {"id": str(r.id), "name": r.name, "is_locked": r.is_locked, "photos": []}
+            str(r.id), {"id": str(r.id), "name": r.name, "notes": r.notes, "is_locked": r.is_locked, "photos": []}
         )
         trip["photos"].append(r)
 
@@ -111,6 +111,19 @@ def rename_trip(user_id: str, trip_id: str, name: str | None) -> dict:
     return get_trip(user_id, trip_id)
 
 
+def set_notes(user_id: str, trip_id: str, notes: str | None) -> dict:
+    """Notes lock the trip, like a rename, so regrouping never moves them to another trip."""
+    with engine.begin() as conn:
+        storage.lock_writes(conn, user_id)
+        _require_trips(conn, user_id, [trip_id])
+        conn.execute(
+            text("UPDATE trips SET notes = :notes, is_locked = true WHERE id = :id"),
+            {"id": trip_id, "notes": notes},
+        )
+        storage.regroup_trips(conn, user_id)
+    return get_trip(user_id, trip_id)
+
+
 def merge_trips(user_id: str, target_id: str, other_ids: list[str]) -> dict:
     others = [i for i in other_ids if i != target_id]
     if not others:
@@ -118,6 +131,20 @@ def merge_trips(user_id: str, target_id: str, other_ids: list[str]) -> dict:
     with engine.begin() as conn:
         storage.lock_writes(conn, user_id)
         _require_trips(conn, user_id, [target_id, *others])
+        # Keep every merged trip's notes (this trip's first, then the others by date), so a merge never loses writing.
+        conn.execute(
+            text(
+                """
+                UPDATE trips SET notes = (
+                    SELECT nullif(string_agg(t.notes, E'\\n\\n' ORDER BY t.id = CAST(:target AS uuid) DESC, s.start), '')
+                    FROM trips t
+                    LEFT JOIN LATERAL (SELECT min(shot_at) AS start FROM photos WHERE trip_id = t.id) s ON true
+                    WHERE t.id = ANY(CAST(:ids AS uuid[])) AND t.notes IS NOT NULL
+                ) WHERE id = :target
+                """
+            ),
+            {"target": target_id, "ids": [target_id, *others]},
+        )
         conn.execute(
             text("UPDATE photos SET trip_id = :target WHERE trip_id = ANY(CAST(:others AS uuid[]))"),
             {"target": target_id, "others": others},
