@@ -16,10 +16,14 @@ export type MapMarker = MapPoint & {
   lines: string[] // shown under the image in the popup
 }
 
-// OpenStreetMap's own tile servers: fine for development with attribution, not for a
-// deployed app's traffic (see the README). Changing provider is this URL.
-const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+// CARTO's Voyager basemap (OpenStreetMap data): free without an account for
+// non-commercial use with attribution, up to 75,000 map views a month. OpenStreetMap's own
+// tile servers don't allow a deployed app's traffic. {r} asks for double-resolution tiles
+// on high-DPI screens. Changing provider is these two lines.
+const TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+const ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors ' +
+  '&copy; <a href="https://carto.com/attributions">CARTO</a>'
 
 type Props = {
   stops: MapPoint[] // the route, in time order
@@ -43,7 +47,7 @@ export default function TripMap({ stops, markers, current, onSelect }: Props) {
     // No scroll-wheel zoom: scrolling the page over the map would zoom it instead.
     // The +/- buttons, double-click, and pinch still zoom.
     <MapContainer bounds={bounds} maxZoom={18} className="trip-map" scrollWheelZoom={false}>
-      <TileLayer url={TILES} attribution={ATTRIBUTION} maxZoom={19} />
+      <TileLayer url={TILES} attribution={ATTRIBUTION} subdomains="abcd" maxZoom={19} />
       {/* The whole route faintly, and the part walked so far, up to the scrubber, solid.
           className is a direct prop, not in pathOptions: react-leaflet applies pathOptions
           with Leaflet's setStyle, which ignores className, so it only works at creation. */}

@@ -31,7 +31,7 @@
 - Home suggestions need photos taken at home on at least 5 days over 2 weeks. Someone who rarely takes photos at home gets no suggestion, and their shares are only as safe as the homes they set by hand.
 - Photos without GPS have no place, even when a phone photo minutes later does. Times already borrow a zone from a nearby located photo; places could borrow the same way, but a guess would need marking as one, like a guessed zone.
 - Place names come from GeoNames' primary name, usually the local one ("Lisboa" would be ideal for some, "Lisbon" for others). Its alternate names include translations, but they aren't loaded.
-- Map tiles come from OpenStreetMap's servers, whose usage policy doesn't cover production traffic. Deploying (M12) needs a tile provider; it's the `TILES` URL in `frontend/src/map/TripMap.tsx`.
+- Map tiles are CARTO's free basemap, which allows 75,000 map views a month for non-commercial use. A commercial site, or more traffic than that, needs a paid plan (CARTO, Stadia Maps, MapTiler) or self-hosted tiles.
 - The route draws straight lines between photos, so its distance is a lower bound for a winding road and too high for noisy GPS: photos jumping back and forth add distance never travelled. A GPX track (the planned follow-up) gives the real path.
 - No GPX import yet, so photos without GPS (the Fujifilm's) aren't on the map, even when their time puts them between two located photos.
 - Elevation is shown only when photos carry GPS altitude, and climb counts only rises between photos (5 m or more), so it's a lower bound.
