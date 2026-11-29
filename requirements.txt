@@ -24,6 +24,7 @@ MarkupSafe==3.0.3
 numpy==2.5.3
 pillow==12.3.0
 pillow_heif==1.8.0
+prometheus_client==0.25.0
 psycopg-binary==3.2.13
 psycopg==3.2.13
 pycparser==3.0

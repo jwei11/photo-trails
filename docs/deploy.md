@@ -66,7 +66,7 @@ grep -ri '^PasswordAuthentication' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/
 mkdir -p /opt/trip-mapper
 ```
 
-From the repo on your Mac: `scp deploy/compose.yaml deploy/Caddyfile deploy/*.sh deploy/.env.example root@<ip>:/opt/trip-mapper/`
+From the repo on your Mac: `scp -r deploy/compose.yaml deploy/Caddyfile deploy/*.sh deploy/.env.example deploy/monitoring root@<ip>:/opt/trip-mapper/` (monitoring is optional: [monitoring.md](monitoring.md))
 
 Back on the server:
 

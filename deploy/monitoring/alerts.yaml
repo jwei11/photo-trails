@@ -1,0 +1,54 @@
+# Alert rules, in Prometheus's format: load them into Grafana Cloud with
+#   mimirtool rules load deploy/monitoring/alerts.yaml --address=<Prometheus URL, without /api/prom/push> --id=<Prometheus user> --key=<token with rules:write>
+# or recreate each one in the Grafana UI from its expr (docs/monitoring.md).
+#
+# Each rule has a `for`: a condition must hold that long before anyone is paged, so a
+# blip (a deploy restarting the API, one slow scrape) doesn't wake you. Tuning these is
+# part of M13: record what fired, and whether it should have, in docs/monitoring.md.
+groups:
+  - name: trip-mapper
+    rules:
+      # The one that pages. Jobs that could run are waiting: the worker is dead, stuck, or
+      # can't keep up, and users' photos aren't appearing. Age, not count: a big import
+      # queues hundreds of jobs that are processed within minutes, which is fine.
+      - alert: WorkerBacklog
+        expr: max(jobs_oldest_runnable_seconds) > 300
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "A job has waited {{ $value | humanizeDuration }} to run: the worker isn't keeping up."
+          runbook: "docker compose ps worker; docker compose logs --tail 100 worker"
+
+      - alert: ApiNotReady
+        expr: min(probe_success{job="readyz"}) == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "/readyz is failing: the API can't reach the database or the bucket."
+          runbook: "curl -s localhost/readyz from the server shows which check fails."
+
+      # If the droplet (or the agent) is down, nothing reports at all, and the rules above
+      # see no data instead of a bad value: this catches the silence.
+      - alert: NoMetrics
+        expr: absent_over_time(up{job="trip-mapper",service="api"}[10m])
+        labels: {severity: page}
+        annotations:
+          summary: "No metrics from the API for 10 minutes: the server or the monitoring agent is down."
+
+      - alert: ServerErrors
+        expr: |
+          sum(rate(http_requests_total{job="trip-mapper",status=~"5.."}[10m]))
+            / sum(rate(http_requests_total{job="trip-mapper"}[10m])) > 0.05
+          and sum(rate(http_requests_total{job="trip-mapper"}[10m])) > 0.05
+        for: 10m
+        labels: {severity: email}
+        annotations:
+          summary: "More than 5% of requests are failing with a server error."
+
+      - alert: DiskFilling
+        expr: 1 - node_filesystem_avail_bytes{job="host",mountpoint="/"} / node_filesystem_size_bytes{job="host",mountpoint="/"} > 0.85
+        for: 15m
+        labels: {severity: email}
+        annotations:
+          summary: "The droplet's disk is {{ $value | humanizePercentage }} full."
+          runbook: "docker system df; docker image prune -af; check /var/lib/docker/containers"

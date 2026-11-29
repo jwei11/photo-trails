@@ -1,0 +1,134 @@
+// Grafana Alloy: collects this server's metrics and logs and sends them to Grafana Cloud,
+// where the dashboard and alerts live (docs/monitoring.md). Runs as the `alloy` service in
+// deploy/compose.yaml when COMPOSE_PROFILES=monitoring is set in .env.
+//
+// Three kinds of data:
+// - The app's own metrics: the API and the worker each serve /metrics on port 9100,
+//   inside the compose network only.
+// - Readiness, probed from here: /readyz every 30s. probe_success = 0 means the API is up
+//   but can't reach the database or the bucket.
+// - The host: disk, memory, CPU (a built-in node exporter), and every container's logs,
+//   read from Docker's log files.
+
+// ---- Metrics ----------------------------------------------------------------------------
+
+prometheus.scrape "app" {
+  targets = [
+    {"__address__" = "api:9100", "service" = "api"},
+    {"__address__" = "worker:9100", "service" = "worker"},
+  ]
+  job_name        = "trip-mapper"
+  scrape_interval = "15s"
+  forward_to      = [prometheus.relabel.instance.receiver]
+}
+
+prometheus.exporter.blackbox "readyz" {
+  config = "{ modules: { http_ready: { prober: http, timeout: 5s, http: { valid_status_codes: [200] } } } }"
+  target {
+    name    = "readyz"
+    address = "http://api:8000/readyz"
+    module  = "http_ready"
+  }
+}
+
+prometheus.scrape "readyz" {
+  targets         = prometheus.exporter.blackbox.readyz.targets
+  job_name        = "readyz"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.instance.receiver]
+}
+
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/host/sys"
+  rootfs_path = "/host/root"
+  // Only what the dashboard uses, to stay well inside the free tier's series limit.
+  set_collectors = ["cpu", "filesystem", "loadavg", "meminfo", "netdev", "diskstats", "uname"]
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+)($|/)"
+  }
+}
+
+prometheus.scrape "host" {
+  targets         = prometheus.exporter.unix.host.targets
+  job_name        = "host"
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.instance.receiver]
+}
+
+// Every series names this server, so a second one later wouldn't mix with it.
+prometheus.relabel "instance" {
+  rule {
+    target_label = "instance"
+    replacement  = sys.env("MONITORING_INSTANCE")
+  }
+  forward_to = [prometheus.remote_write.cloud.receiver]
+}
+
+prometheus.remote_write "cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_CLOUD_PROMETHEUS_URL")
+    basic_auth {
+      username = sys.env("GRAFANA_CLOUD_PROMETHEUS_USER")
+      password = sys.env("GRAFANA_CLOUD_TOKEN")
+    }
+  }
+}
+
+// ---- Logs -------------------------------------------------------------------------------
+
+// Docker's own log files, mounted read-only. (Not the Docker socket: access to it is
+// root on the host.) Compose's logging options put the service name in each line's attrs.
+local.file_match "containers" {
+  path_targets = [{"__path__" = "/var/lib/docker/containers/*/*-json.log"}]
+}
+
+loki.source.file "containers" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  // Docker's wrapper: {"log": "<the line>", "stream": "stdout", "attrs": {...}, "time": ...}
+  stage.json {
+    expressions = {
+      output  = "log",
+      stream  = "stream",
+      service = "attrs.\"com.docker.compose.service\"",
+      time    = "time",
+    }
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  stage.labels {
+    values = {service = "", stream = ""}
+  }
+  stage.output {
+    source = "output"
+  }
+  // The app's own lines are JSON (app/obs.py): index the level. request_id and job_id stay
+  // in the line, found with `| json | request_id="..."`, since a label per id would make a
+  // new stream for every request.
+  stage.json {
+    expressions = {level = "level"}
+  }
+  stage.labels {
+    values = {level = ""}
+  }
+  stage.static_labels {
+    values = {instance = sys.env("MONITORING_INSTANCE")}
+  }
+  forward_to = [loki.write.cloud.receiver]
+}
+
+loki.write "cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_CLOUD_LOKI_URL")
+    basic_auth {
+      username = sys.env("GRAFANA_CLOUD_LOKI_USER")
+      password = sys.env("GRAFANA_CLOUD_TOKEN")
+    }
+  }
+}
